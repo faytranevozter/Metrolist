@@ -489,6 +489,9 @@ val standardReleaseImplementation = configurations.create("standardReleaseImplem
 val standardBenchmarkImplementation = configurations.create("standardBenchmarkImplementation")
 
 dependencies {
+    implementation("io.socket:socket.io-client:2.1.2") {
+        exclude(group = "org.json", module = "json")
+    }
     implementation(project(":shared"))
 
     implementation(libs.activity)

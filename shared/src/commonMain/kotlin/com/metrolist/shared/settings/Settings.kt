@@ -167,6 +167,7 @@ import com.metrolist.shared.constants.MetroEasterEggUnlockedKey
 import com.metrolist.shared.constants.MinimumSongDurationSecondsKey
 import com.metrolist.shared.constants.MonochromePlayerControlsKey
 import com.metrolist.shared.constants.MultilineSongTitlesKey
+import com.metrolist.shared.constants.MusicPartyDeviceKey
 import com.metrolist.shared.constants.MusicVideoCacheJsonKey
 import com.metrolist.shared.constants.MusicVideoPlaybackEnabledKey
 import com.metrolist.shared.constants.MusicVideoQualityKey
@@ -793,6 +794,7 @@ class Settings(
     var corruptPendingScrobblesJson by preference("")
     var systemInDarkTheme by preference(false)
     var listenTogetherEnabled by preference(ListenTogetherEnabledKey, true)
+    var musicPartyDevice by preference(MusicPartyDeviceKey, "")
     var listenTogetherDesktopSession by preference("")
     var listenTogetherUsername by preference("")
     var listenTogetherServerUrl by preference(DEFAULT_LISTEN_TOGETHER_SERVER_URL)

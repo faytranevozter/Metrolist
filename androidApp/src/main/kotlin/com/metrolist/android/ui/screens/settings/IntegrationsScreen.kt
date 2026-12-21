@@ -44,6 +44,10 @@ fun IntegrationsScreen(
     val copiedMessage = stringResource(Res.string.copied)
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current
+    val partyDialog = remember { mutableStateOf(false) }
+    if (partyDialog.value && playerConnection != null) {
+        MusicPartyDialog(playerConnection) { partyDialog.value = false }
+    }
     val currentSong by playerConnection?.currentSong?.collectAsState(initial = null) ?: remember { mutableStateOf(null) }
     val duration by playerConnection?.duration?.collectAsState(initial = 0L) ?: remember { mutableLongStateOf(0L) }
     val playbackSpeed by playerConnection?.playbackSpeedFlow?.collectAsState() ?: remember { mutableFloatStateOf(1f) }
@@ -101,6 +105,7 @@ fun IntegrationsScreen(
                 },
                 deviceConnect = rememberDeviceConnectSettingsHost(),
                 onOpenListenTogether = onNavigateToListenTogether,
+                onOpenMusicParty = if (playerConnection != null) ({ partyDialog.value = true }) else null,
                 onOpenUrl = { url -> val _ = runCatching { context.openDiscordUrl(url) } },
                 onRequestLocalNetworkAccess =
                     localNetworkPermission?.let { permission ->

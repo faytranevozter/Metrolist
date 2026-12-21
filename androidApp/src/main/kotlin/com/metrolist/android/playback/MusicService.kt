@@ -896,7 +896,7 @@ class MusicService :
                     isPlaybackLoading,
                     castManager.state,
                     AndroidDeviceConnect.manager.state,
-                    AndroidListenTogetherManager.playbackRequired,
+                    combine(AndroidListenTogetherManager.playbackRequired, MusicParty.active) { room, party -> room || party },
                 ) { requested, loading, cast, devices, room ->
                     requested || loading || cast.isConnected || room ||
                         devices.peers.any { it.state == DeviceConnectManager.PeerState.CONNECTED }
@@ -953,13 +953,15 @@ class MusicService :
                 .isAtLeast(Lifecycle.State.STARTED) &&
             !castManager.state.value.isConnected &&
             !AndroidListenTogetherManager.playbackRequired.value &&
+            !MusicParty.active.value &&
             AndroidDeviceConnect.manager.state.value.peers.none {
                 it.state == DeviceConnectManager.PeerState.CONNECTED
             }
 
     private fun observeListenTogetherForegroundDemand() {
         serviceScope.launch {
-            AndroidListenTogetherManager.foregroundRequired.collect { required ->
+            val demand = combine(AndroidListenTogetherManager.foregroundRequired, MusicParty.active) { room, party -> room || party }
+            demand.collect { required ->
                 listenTogetherForegroundRequired.value = required
                 when (roomForegroundOwner.onDemandChanged(required)) {
                     RoomForegroundAction.PROMOTE -> {
@@ -3539,6 +3541,23 @@ class MusicService :
 
     private fun synchronizeMediaSessionQueue(replacesQueue: Boolean) = queueCoordinator.synchronizeMediaSessionQueue(replacesQueue)
 
+    internal fun resetPartyQueue(
+        songs: List<SongItem>,
+        title: String,
+    ) {
+        player.stop()
+        if (songs.isEmpty()) {
+            resetQueueSession(queueTitle = title, finite = true)
+            player.setQueue(emptyList(), startIndex = -1)
+            clearPersistedPlaybackState()
+        } else {
+            replaceQueueSession(songs, 0, title, finite = true) {
+                player.setQueue(songs, startPlaying = false, preparePlayback = false)
+                _shuffleModeEnabled.value = player.isShuffleEnabled
+            }
+        }
+    }
+
     private fun replaceQueueSession(
         songs: List<SongItem>,
         startIndex: Int,
@@ -3884,6 +3903,7 @@ class MusicService :
     }
 
     override fun onDestroy() {
+        MusicParty.leave()
         isDestroying = true
         isRunning = false
         if (!::player.isInitialized) {

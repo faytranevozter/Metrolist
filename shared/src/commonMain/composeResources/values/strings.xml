@@ -6049,4 +6049,18 @@
     <string name="remote_api_revoke">Revoke</string>
     <!-- Translators: %1$s is the name of a client. -->
     <string name="remote_api_revoke_message">%1$s is disconnected and can no longer connect. This cannot be undone.</string>
+    <string name="ytparty_title">YouTube Music Party</string>
+    <string name="ytparty_description">Host a Telegram or web room on this device</string>
+    <string name="ytparty_warning">Joining replaces your queue. Room members can control playback and see what you play until you leave. Only use a server you trust.</string>
+    <string name="ytparty_room">Private room ID</string>
+    <string name="ytparty_server">Party server (HTTPS)</string>
+    <string name="ytparty_join">Replace queue and join</string>
+    <string name="ytparty_leave">Leave room</string>
+    <string name="ytparty_close">Close</string>
+    <string name="ytparty_connecting">Connecting to the room…</string>
+    <string name="ytparty_connected">Hosting on this device</string>
+    <string name="ytparty_busy">Room busy. Disconnect the other player first.</string>
+    <string name="ytparty_conflict">Disconnect Listen Together, casting or remote playback first.</string>
+    <string name="ytparty_failed">Could not connect. Check the server, room ID and network.</string>
+    <string name="ytparty_track_error">Could not load a requested song. Rejoin to retry.</string>
 </resources>

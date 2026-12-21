@@ -65,6 +65,7 @@ enum class SettingsPageId {
     DEVICE_CONNECT,
     REMOTE_API,
     LISTEN_TOGETHER,
+    MUSIC_PARTY,
     EQUALIZER,
 }
 

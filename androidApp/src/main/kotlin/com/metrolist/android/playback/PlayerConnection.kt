@@ -1969,6 +1969,14 @@ class PlayerConnection(
 
     fun currentQueueSnapshot(): MusicQueueSnapshot = musicService?.player?.queueSnapshot() ?: _queueSnapshot.value
 
+    internal fun resetPartyQueue(
+        songs: List<SongItem>,
+        title: String,
+    ) {
+        reserveExplicitPlaybackGeneration()
+        checkNotNull(musicService).resetPartyQueue(songs, title)
+    }
+
     override fun queueSong(entryKey: Long): SongItem? {
         val state = _queueState.value
         return queueEntryIndex(state, entryKey)?.let { state.entries[it].song }

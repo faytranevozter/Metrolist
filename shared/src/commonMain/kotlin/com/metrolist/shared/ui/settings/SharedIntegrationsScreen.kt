@@ -106,6 +106,7 @@ data class SharedIntegrationsHost(
     val deviceConnect: DeviceConnectSettingsHost? = null,
     val listenTogetherManager: ListenTogetherManager? = null,
     val onOpenListenTogether: (() -> Unit)? = null,
+    val onOpenMusicParty: (() -> Unit)? = null,
     val onOpenUrl: (String) -> Unit = {},
     val onCopyText: (String, String) -> Unit = { _, _ -> },
     /** Copies a secret. Hosts that can mark clipboard content as sensitive do so; others copy it as normal text. */
@@ -223,9 +224,10 @@ fun SharedIntegrationsScreen(
             bottomContentPadding = host.bottomContentPadding,
             initialPage = host.initialPage?.takeUnless { it == SettingsPageId.LISTEN_TOGETHER },
             singlePane = true,
-            externalPages = setOf(SettingsPageId.LISTEN_TOGETHER),
+            externalPages = setOf(SettingsPageId.LISTEN_TOGETHER, SettingsPageId.MUSIC_PARTY),
             onOpenPage = { page ->
                 when (page) {
+                    SettingsPageId.MUSIC_PARTY -> host.onOpenMusicParty?.invoke()
                     SettingsPageId.LISTEN_TOGETHER -> host.onOpenListenTogether?.invoke() ?: run { showListenTogether = true }
                     else -> Unit
                 }
@@ -783,6 +785,15 @@ private fun buildIntegrationsRegistry(
     }
 
     host.deviceConnect?.let { builder.deviceConnectPage(it) }
+    if (host.onOpenMusicParty != null) {
+        builder.customPage(
+            SettingsPageId.MUSIC_PARTY,
+            stringResource(Res.string.ytparty_title),
+            stringResource(Res.string.ytparty_description),
+            MetrolistIcons.Outlined.Headphones,
+            SettingsTone.BLUE,
+        )
+    }
     if (remoteApiSupported) {
         builder.remoteApiPage(host.onCopyText, host.onCopySensitiveText, host.onRequestLocalNetworkAccess, host.onMessage)
     }
@@ -837,6 +848,7 @@ private fun buildIntegrationsRegistry(
             SettingsPageId.SCROBBLING,
             SettingsPageId.DEVICE_CONNECT.takeIf { host.deviceConnect != null },
             SettingsPageId.REMOTE_API.takeIf { remoteApiSupported },
+            SettingsPageId.MUSIC_PARTY.takeIf { host.onOpenMusicParty != null },
             SettingsPageId.LISTEN_TOGETHER.takeIf { host.listenTogetherManager != null || host.onOpenListenTogether != null },
             SettingsPageId.CAR_LIGHTS.takeIf { host.carLightsSettings != null },
         ).toTypedArray(),
