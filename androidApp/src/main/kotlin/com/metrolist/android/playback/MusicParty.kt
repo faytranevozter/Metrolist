@@ -11,6 +11,8 @@ import com.metrolist.shared.generated.resources.ytparty_failed
 import com.metrolist.shared.generated.resources.ytparty_track_error
 import com.metrolist.shared.model.MUSIC_VIDEO_TYPE_OMV
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.model.isNonMusicalVideo
+import com.metrolist.shared.model.isPodcast
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import io.socket.client.Ack
@@ -95,6 +97,8 @@ private class PartySession(
     private var initialized = false
     private var unmutedVolume: Float? = null
     private val commands = Mutex()
+    private var autoplayIds = emptySet<String>()
+    private var refreshing = false
 
     private fun conflict() =
         AndroidListenTogetherManager.currentManager?.hasActiveOrPendingRoom == true ||
@@ -164,6 +168,7 @@ private class PartySession(
                     return@enqueue
                 }
                 reports.requests.clear()
+                autoplayIds = emptySet()
                 rows.forEach { reports.requests[it.getString("url")] = it.getString("id") }
                 val current = player.currentSong.value
                 if (initialized && current != null) {
@@ -179,6 +184,34 @@ private class PartySession(
         }
         listen("playback-clock-enabled") { reports.clockEnabled = it.firstOrNull() == true }
         listen("get-player-queue") { (it.lastOrNull() as? Ack)?.call(reports.queue()) }
+        listen("refresh-autoplay") { args ->
+            val ack = args.lastOrNull() as? Ack ?: return@listen
+            val job = admission
+            val unavailable = JSONObject().put("status", "unavailable")
+            if (job == null || !reports.ready || refreshing || conflict()) {
+                ack.call(unavailable)
+                return@listen
+            }
+            val source = player.currentSong.value
+            val instance = player.playbackInstanceId()
+            if (source == null || instance == null || !videoIdPattern.matches(source.id)) {
+                ack.call(JSONObject().put("status", "no-current-song"))
+                return@listen
+            }
+            scope.launch(job) {
+                refreshing = true
+                val result =
+                    try {
+                        withTimeoutOrNull(8_000) { refreshQueue(source, instance) }
+                    } catch (_: Exception) {
+                        null
+                    } finally {
+                        refreshing = false
+                    }
+                currentCoroutineContext().ensureActive()
+                ack.call(result ?: unavailable)
+            }
+        }
         listen("get-player-related") { args ->
             val ack = args.lastOrNull() as? Ack ?: return@listen
             val source = args.firstOrNull() as? String
@@ -239,6 +272,41 @@ private class PartySession(
     ): Boolean =
         reports.ready && player.isConnected.value && player.currentSong.value?.id == source && player.playbackInstanceId() == instance
 
+    private suspend fun refreshQueue(
+        source: SongItem,
+        instance: Long,
+    ): JSONObject? {
+        val repository = GlobalYouTubeRepository.instance
+        val page = repository.startRadioQueue(source.id, classic = true)
+        val continuation = page.continuation
+        val songs =
+            if (continuation != null && page.songs.none { it.id != source.id }) {
+                repository.continueRadioQueue(continuation).songs
+            } else {
+                page.songs
+            }
+        currentCoroutineContext().ensureActive()
+        if (!isCurrent(source.id, instance) || conflict()) return null
+
+        // Read the queue after the lookup so requests received during refresh keep their order.
+        val queue = player.currentQueueSnapshot()
+        if (queue.displayedItems.getOrNull(queue.currentIndex)?.id != source.id) return null
+        val requested = queue.displayedItems.drop(queue.currentIndex + 1).filter { it.id in reports.requests }
+        val seen = requested.mapTo(mutableSetOf(source.id)) { it.id }
+        val recommendations =
+            songs.filter {
+                !it.isUnavailable && !it.isNonMusicalVideo && !it.isPodcast && videoIdPattern.matches(it.id) && seen.add(it.id)
+            }
+        if (recommendations.isEmpty()) return null
+        player.replaceUpcomingQueueFromRemote(requested + recommendations)
+        autoplayIds = recommendations.mapTo(mutableSetOf()) { it.id }
+        return JSONObject()
+            .put("status", "ok")
+            .put("videoId", source.id)
+            .put("song", source.title.take(1000))
+            .put("artist", source.artists.joinToString { it.name }.take(1000))
+    }
+
     private suspend fun relatedTracks(source: String): JSONArray {
         val tracks = JSONArray()
         val seen = mutableSetOf(source)
@@ -286,9 +354,25 @@ private class PartySession(
         if (request != null) reports.requests[id] = request
         val queue = player.currentQueueSnapshot()
         when {
-            queue.displayedItems.isEmpty() -> player.resetPartyQueue(listOf(song), title)
-            data.optString("position") == "next" -> player.playNext(song)
-            else -> player.addToQueueFromRemote(song)
+            queue.displayedItems.isEmpty() -> {
+                player.resetPartyQueue(listOf(song), title)
+            }
+
+            autoplayIds.isNotEmpty() && queue.currentIndex >= 0 -> {
+                val upcoming = queue.displayedItems.drop(queue.currentIndex + 1).filterNot { it.id == id }
+                val (autoplay, requested) = upcoming.partition { it.id in autoplayIds }
+                val updated = if (data.optString("position") == "next") listOf(song) + requested else requested + song
+                player.replaceUpcomingQueueFromRemote(updated + autoplay)
+                autoplayIds = autoplayIds - id
+            }
+
+            data.optString("position") == "next" -> {
+                player.playNext(song)
+            }
+
+            else -> {
+                player.addToQueueFromRemote(song)
+            }
         }
     }
 
